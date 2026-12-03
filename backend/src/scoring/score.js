@@ -49,19 +49,22 @@ function computeScore(product, prefs) {
   if (!Number.isFinite(price)) {
     add("budget", 0, WEIGHTS.budget);
     drawbacks.push("Price not found on the page");
-  } else if (price <= prefs.budgetMax) {
+  } else if (price <= ((prefs.budgets && prefs.budgets[product.category]) ?? prefs.budgetMax)) {
+    const budget = (prefs.budgets && prefs.budgets[product.category]) ?? prefs.budgetMax;
     add("budget", WEIGHTS.budget, WEIGHTS.budget);
-    matched.push(`Within your ${rupees(prefs.budgetMax)} budget`);
+    matched.push(`Within your ${rupees(budget)} budget`);
   } else {
+    const budget = (prefs.budgets && prefs.budgets[product.category]) ?? prefs.budgetMax;
     add("budget", 0, WEIGHTS.budget);
-    drawbacks.push(`${rupees(price - prefs.budgetMax)} over your ${rupees(prefs.budgetMax)} budget`);
+    drawbacks.push(`${rupees(price - budget)} over your ${rupees(budget)} budget`);
   }
 
   // 2. Brand (15): a preferred brand earns the points. Other brands are not a drawback.
-  const brands = (prefs.preferredBrands || []).map((b) => b.toLowerCase().trim());
+  const categoryBrands = prefs.brandsByCategory && prefs.brandsByCategory[product.category];
+  const brands = (categoryBrands || prefs.preferredBrands || []).map((b) => b.toLowerCase().trim());
   const isPreferred = product.brand && brands.includes(String(product.brand).toLowerCase().trim());
   add("brand", isPreferred ? WEIGHTS.brand : 0, WEIGHTS.brand);
-  if (isPreferred) matched.push(`${product.brand} is a brand you prefer`);
+  if (isPreferred) matched.push(`${product.brand} is ${categoryBrands ? "a brand you buy often" : "a brand you prefer"}`);
   else if (brands.length) drawbacks.push("Not one of your preferred brands");
 
   // 3. Rating (15): scaled between RATING_MIN and RATING_FULL.
@@ -77,7 +80,8 @@ function computeScore(product, prefs) {
 
   // 4. Priorities (40): split by the weight the user gave each feature.
   const rules = CATEGORY_RULES[product.category] || {};
-  const priorities = Object.entries(prefs.priorities || {}).filter(([key, w]) => w > 0 && rules[key]);
+  const prioritiesForCategory = (prefs.prioritiesByCategory && prefs.prioritiesByCategory[product.category]) || prefs.priorities || {};
+  const priorities = Object.entries(prioritiesForCategory).filter(([key, w]) => w > 0 && rules[key]);
   const totalWeight = priorities.reduce((sum, [, w]) => sum + w, 0);
   for (const [key, w] of priorities) {
     const max = (WEIGHTS.priorities * w) / totalWeight;

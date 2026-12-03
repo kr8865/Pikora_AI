@@ -23,6 +23,7 @@ The score is fully rule-based and explainable: every point comes from a rule you
 10. [Changing the rules](#10-changing-the-rules)
 11. [Troubleshooting](#11-troubleshooting)
 12. [What comes next](#12-what-comes-next)
+13. [Chrome extension](#13-chrome-extension)
 
 ---
 
@@ -135,7 +136,7 @@ pickora-mern/
 │   │       └── score.js          computeScore(): pure function, no database
 │   └── tests/
 │       └── score.test.js         10 tests for the score (Node's built-in test runner)
-└── frontend/                     React (Vite)
+├── frontend/                     React (Vite)
     ├── package.json
     ├── .env.example              copy to .env
     ├── index.html
@@ -149,6 +150,7 @@ pickora-mern/
             ├── AnalyzeForm.jsx       feature 2: product form and examples
             ├── ScoreCard.jsx         score ring, ✓ / ✗ list, points per check
             └── History.jsx
+└── extension/                    Manifest V3 popup, background worker, Flipkart readers and fixtures
 ```
 
 ---
@@ -230,6 +232,9 @@ Base URL: `http://localhost:5000/api`. All bodies are JSON. Errors return `{ "er
 | POST | `/users/:userId/analyze` | `{ product }` | `{ score, breakdown, matched, drawbacks, interactionId }` |
 | GET | `/users/:userId/history?limit=20` | | past checks, newest first (max 100) |
 | DELETE | `/users/:userId/history` | | `{ deleted: n }` |
+| POST | `/users/:userId/orders/import` | `{ orders: [...] }` | `{ imported, suggestion }` |
+| GET | `/users/:userId/orders/suggestion` | | recomputed suggestion from stored orders |
+| DELETE | `/users/:userId/orders` | | `{ deleted: n }` |
 
 ### Example requests (Postman or curl)
 
@@ -306,7 +311,10 @@ MongoDB collections, defined with Mongoose:
 | `user` | ObjectId → users | required, unique |
 | `budgetMax` | Number | rupees, ≥ 0 |
 | `preferredBrands` | [String] | compared case-insensitively |
+| `budgets` | Map of Number | category-specific budget; falls back to `budgetMax` |
+| `brandsByCategory` | Map of [String] | category-specific brand preferences; falls back to `preferredBrands` |
 | `priorities` | Map of Number (0–3) | keys must be known feature names, otherwise a 400 error |
+| `prioritiesByCategory` | Map of feature maps | learned category priorities; falls back to `priorities` |
 
 **interactions** (history)
 | Field | Type | Notes |
@@ -316,7 +324,10 @@ MongoDB collections, defined with Mongoose:
 | `product` | Object | the product as checked |
 | `score` | Number | 0–100 |
 | `matched`, `drawbacks` | [String] | the ✓ and ✗ lines |
+| `preferencesUsed` | Object | preference snapshot used for this score |
 | `createdAt` | Date | used to sort history |
+
+**orders** stores explicitly imported product-only order details (`user`, title, brand, category, price, date, product URL, specs, source and import time). A unique user + URL + date index prevents duplicate imports. The extension does not submit personal delivery, payment or order-id fields.
 
 ---
 
@@ -327,7 +338,7 @@ cd backend
 npm test
 ```
 
-This runs 10 tests on the score with Node's built-in test runner (no extra packages):
+This runs the 10 original score tests, category-scoring tests and order-suggestion tests with Node's built-in test runner:
 
 - the worked example scores exactly 75, with the points per check;
 - a perfect product scores 100;
@@ -341,6 +352,8 @@ This runs 10 tests on the score with Node's built-in test runner (no extra packa
 - unreadable specs are reported, not fatal.
 
 `computeScore()` is a pure function with no database, so these tests run in under a second.
+
+The extension has a separate fixture-based suite; see [Chrome extension](#13-chrome-extension).
 
 ---
 
@@ -380,11 +393,106 @@ After any change, run `npm test` and update the tests if the expected numbers ch
 
 ## 12. What comes next
 
-These two features are the core the rest of Pickora AI builds on:
+The website's preference and scoring features remain available alongside the extension. Future project extensions could include:
 
-- **Chrome extension (Manifest V3):** a content script reads title, brand, price, rating and specs from the product page and sends the same `product` object to `POST /analyze`. The React components can be reused in the extension popup.
+- **More shopping sites and product categories:** add dedicated readers using each site's stable structured product data and extend `backend/src/scoring/rules.js`.
 - **"Find Me a Product":** an LLM turns a sentence such as "good camera phone under 25k" into filters, products are fetched or loaded from a product collection, and each one is ranked with the same `computeScore()`.
 - **Accounts:** add passwords or Google sign-in (for example JWT with bcrypt) before real users.
+
+---
+
+## 13. Chrome extension
+
+The Manifest V3 extension in `extension/` adds preference learning from a user's own signed-in Flipkart session and automatic scoring on supported product pages. The original website and API remain available.
+
+### How it works
+
+```
+Flipkart product page ── product.js + flipkart reader ──┐
+                                                       ▼
+Extension popup ◄──────► Background service worker ──► Pickora API ──► MongoDB
+  sign in, preferences,    only component that calls                 users,
+  score, history           the backend                               preferences,
+                                                                     interactions,
+Flipkart orders page ── orders.js (after explicit consent) ─────────► orders
+```
+
+### Install and run
+
+1. Start MongoDB and the backend using [section 5](#5-setup-and-running). The extension calls `http://localhost:5000/api`.
+2. Build the extension:
+   ```bash
+   cd extension
+   npm install
+   npm test
+   npm run build
+   ```
+3. In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `extension/dist/`.
+4. Open the Pickora icon, enter your email, then save preferences or learn from your orders. Sign in to Flipkart yourself in the same Chrome profile.
+
+After changing extension code, run `npm run build` again and press **Reload** on the Pickora card in `chrome://extensions`.
+
+### Popup and user flow
+
+```
+┌──────────────────────────────┐
+│ Pickora AI                   │
+│ This product | Preferences   │
+│ 82 / 100  Good match         │
+│ ✓ Within your ₹25,000 budget │
+│ ✓ 6000 mAh battery           │
+│ ✗ LCD display, not AMOLED    │
+└──────────────────────────────┘
+
+Preferences → Learn from my Flipkart orders
+┌──────────────────────────────┐
+│ We read titles, brands,       │
+│ prices, dates, links and      │
+│ product specifications.      │
+│ No addresses, payment data,   │
+│ passwords or OTPs.           │
+│ [Skip] [Allow and open orders]│
+└──────────────────────────────┘
+
+┌──────────────────────────────┐
+│ Based on your orders          │
+│ phone · budget ₹25,000        │
+│ brands Samsung, OnePlus       │
+│ [Looks right, save] [Edit]    │
+└──────────────────────────────┘
+```
+
+The extension reads product data only on Flipkart product URLs. It displays a dismissible score badge on the page and the full ✓/✗ explanation in **This product**. If there are no saved preferences, the popup offers starter preferences or order learning instead of scoring with missing values.
+
+For order learning, **Allow and open orders** is the explicit consent action. It opens `/account/orders` in a tab in the user's own browser profile. The content script scrolls and may click visible “Load more” controls. It stops at 40 orders, 15 product-page fetches or 3 minutes, whichever comes first. Progress appears on the page and in the popup. Suggestions require **Looks right, save** or an explicit save after editing; merely reading or suggesting never updates preferences.
+
+### Consent, data and deletion
+
+- The extension never requests or automates Flipkart passwords or OTPs. It does not use a headless browser or scrape on a server.
+- The orders page is parsed only after the user allows it in the popup. Without the one-time consent flag, the order reader exits without reading the page.
+- Imported order fields are limited to category, brand, title, price, date, product URL and parsed specifications, along with the required user reference, import timestamp and source. No addresses, payment details, order identifiers or account information are sent to the backend.
+- The backend also saves each product check as interaction history, including a snapshot of the preferences used. The existing **History** tab clears score history. **Delete my order data** deletes only imported orders; it does not delete preferences or score history.
+- The popup stores the Pickora user id/email, cached preferences and order suggestion, recent product score and order-reading progress in `chrome.storage.local`. Signing out clears these local caches. No Flipkart password or OTP is stored.
+- This project uses email as an identifier, not authentication. Run the backend privately for project testing; do not expose its unauthenticated API to the public internet.
+
+### Updating Flipkart readers
+
+All product JSON-LD parsing and order link/text patterns are in `extension/public/readers/flipkart.js`. Product parsing prefers `application/ld+json` Product data and falls back to the page's `h1` title. It currently recognizes mobile/phone, laptop/notebook and computers categories; laptop description parsing covers RAM, SSD, weight, battery hours and display, while phone parsing covers RAM, ROM, mAh battery, camera MP and display.
+
+The order reader uses product links (`a[href*="/p/"]`), nearby rupee amounts, and “Delivered on …” / “Ordered on …” dates rather than Flipkart CSS class names. It logs the count and parsed purchase summaries in the page console to help diagnose layout changes. The fake HTML input is `extension/test/fixtures/orders-sample.html`; it exercises the same DOM parser as the live page. Product reader fixtures and tests are alongside it. Do not put real account data in fixtures.
+
+### Limitations and troubleshooting
+
+| Problem | Check |
+|---|---|
+| Extension says it cannot reach the API | Start the backend and MongoDB; verify `http://localhost:5000/api/health`. |
+| `chrome://extensions` reports a manifest/resource error | Build again and load the `extension/dist/` folder, not the source folder. |
+| No product badge or missing specifications | Confirm it is a supported Flipkart `/p/` phone/laptop page; inspect its Product JSON-LD and update the regexes in `extension/public/readers/flipkart.js`. Missing display/spec data is intentionally left blank. |
+| No orders found | Sign in to Flipkart in this Chrome profile, choose **Allow and open orders**, then inspect the page console for the parser's summary. Flipkart's logged-in orders layout still needs a real-account test; text/date patterns may need adjustment. |
+| Order data is not suggested | Only phone/laptop orders are used; confirm order cards include a product link, ₹ amount and a parseable order/delivery date. |
+| Popup shows stale results after editing source | Rebuild with `npm run build`, then reload the extension in `chrome://extensions` and refresh the Flipkart page. |
+
+The unit tests use fake fixtures and do not access a Flipkart account or make live network requests. Validate the current signed-in orders page and real phone/laptop product pages manually before a project demonstration.
 
 ---
 

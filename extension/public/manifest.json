@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Pickora AI",
+  "version": "1.0.0",
+  "description": "Explainable product scores and consent-based order preference learning.",
+  "permissions": ["storage", "tabs", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://www.flipkart.com/*",
+    "http://localhost:5000/*"
+  ],
+  "action": {
+    "default_title": "Pickora AI",
+    "default_popup": "index.html"
+  },
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.flipkart.com/*"],
+      "js": ["readers/flipkart.js", "product.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.flipkart.com/*"],
+      "js": ["readers/flipkart.js", "orders.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
