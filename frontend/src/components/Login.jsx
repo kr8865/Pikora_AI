@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { api } from "../api.js";
 
-export default function Login({ onSignIn }) {
+export default function Login({ onSignIn, apiClient = api }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -13,7 +13,7 @@ export default function Login({ onSignIn }) {
     setBusy(true);
     setError("");
     try {
-      onSignIn(await api.login(email, name));
+      onSignIn(await apiClient.login(email, name));
     } catch (err) {
       setError(err.message);
     } finally {

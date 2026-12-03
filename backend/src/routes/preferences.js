@@ -18,10 +18,13 @@ router.get("/", async (req, res, next) => {
 router.put("/", async (req, res, next) => {
   try {
     if (!(await User.exists({ _id: req.params.userId }))) return res.status(404).json({ error: "User not found" });
-    const { budgetMax, preferredBrands = [], priorities = {} } = req.body;
+    const updates = {};
+    for (const key of ["budgetMax", "preferredBrands", "priorities", "budgets", "brandsByCategory", "prioritiesByCategory"]) {
+      if (Object.prototype.hasOwnProperty.call(req.body, key)) updates[key] = req.body[key];
+    }
     const pref = await Preference.findOneAndUpdate(
       { user: req.params.userId },
-      { budgetMax, preferredBrands, priorities },
+      updates,
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
     res.json(pref);

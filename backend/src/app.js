@@ -19,6 +19,7 @@ function createApp({ clientOrigin } = {}) {
   app.use("/api/users/:userId/preferences", require("./routes/preferences"));
   app.use("/api/users/:userId/analyze", require("./routes/analyze"));
   app.use("/api/users/:userId/history", require("./routes/history"));
+  app.use("/api/users/:userId/orders", require("./routes/orders"));
 
   // One place to turn errors into JSON.
   // eslint-disable-next-line no-unused-vars

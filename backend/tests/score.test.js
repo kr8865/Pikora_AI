@@ -85,3 +85,34 @@ test("checkSpec reports missing and unreadable specs instead of failing", () => 
   assert.equal(checkSpec({ spec: "ram_gb", min: 8, unit: "GB", label: "RAM" }, {}).ok, null);
   assert.equal(checkSpec({ spec: "ram_gb", min: 8, unit: "GB", label: "RAM" }, { ram_gb: "lots" }).ok, null);
 });
+
+test("category budgets and brands override legacy fallbacks without affecting other categories", () => {
+  const categoryPrefs = {
+    ...prefs,
+    budgetMax: 10000,
+    preferredBrands: ["Other"],
+    budgets: { phone: 25000 },
+    brandsByCategory: { phone: ["Samsung"] },
+  };
+  const result = computeScore({ ...redmi, brand: "Samsung" }, categoryPrefs);
+  assert.ok(result.matched.includes("Within your ₹25,000 budget"));
+  assert.ok(result.matched.includes("Samsung is a brand you buy often"));
+
+  const laptop = computeScore(
+    { ...redmi, category: "laptop", price: 15000, brand: "Other" },
+    categoryPrefs
+  );
+  assert.ok(laptop.drawbacks.includes("₹5,000 over your ₹10,000 budget"));
+  assert.ok(laptop.matched.includes("Other is a brand you prefer"));
+});
+
+test("category priorities take precedence while old priority preferences remain a fallback", () => {
+  const product = { ...redmi, specs: { battery_mah: 4500, camera_mp: 100 } };
+  const result = computeScore(product, {
+    ...prefs,
+    priorities: { battery: 3 },
+    prioritiesByCategory: { phone: { camera: 2 } },
+  });
+  assert.ok(result.breakdown.some((item) => item.check === "camera"));
+  assert.ok(!result.breakdown.some((item) => item.check === "battery"));
+});

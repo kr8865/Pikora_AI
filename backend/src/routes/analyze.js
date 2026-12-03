@@ -20,10 +20,25 @@ router.post("/", async (req, res, next) => {
     const result = computeScore(product, {
       budgetMax: pref.budgetMax,
       preferredBrands: pref.preferredBrands,
+      budgets: Object.fromEntries(pref.budgets || []),
+      brandsByCategory: Object.fromEntries(pref.brandsByCategory || []),
       priorities: Object.fromEntries(pref.priorities),
+      prioritiesByCategory: Object.fromEntries(
+        [...(pref.prioritiesByCategory || [])].map(([category, values]) => [category, Object.fromEntries(values)])
+      ),
     });
 
-    const saved = await Interaction.create({ user: req.params.userId, product, ...result });
+    const preferencesUsed = {
+      budgetMax: pref.budgetMax,
+      preferredBrands: pref.preferredBrands,
+      budgets: Object.fromEntries(pref.budgets || []),
+      brandsByCategory: Object.fromEntries(pref.brandsByCategory || []),
+      priorities: Object.fromEntries(pref.priorities),
+      prioritiesByCategory: Object.fromEntries(
+        [...(pref.prioritiesByCategory || [])].map(([category, values]) => [category, Object.fromEntries(values)])
+      ),
+    };
+    const saved = await Interaction.create({ user: req.params.userId, product, preferencesUsed, ...result });
     res.json({ ...result, interactionId: saved._id });
   } catch (err) {
     next(err);

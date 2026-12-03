@@ -2,15 +2,15 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
-export default function History({ userId }) {
+export default function History({ userId, apiClient = api }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
 
-  const load = () => api.history(userId).then(setItems).catch((e) => setError(e.message));
+  const load = () => apiClient.history(userId).then(setItems).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function clear() {
-    await api.clearHistory(userId);
+    await apiClient.clearHistory(userId);
     load();
   }
 
