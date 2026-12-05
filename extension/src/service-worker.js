@@ -1,5 +1,5 @@
 // All network access to the Pickora API is centralized in this service worker.
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = "http://localhost:5001/api";
 const scoringRequests = new Map();
 
 async function request(path, options = {}) {
@@ -84,6 +84,10 @@ async function handleMessage(message) {
       const response = await request(`/users/${userId}/orders/suggestion`);
       await chrome.storage.local.set({ orderSuggestion: response.suggestion });
       return response;
+    }
+    case "GET_ORDERS": {
+      const userId = await signedInUserId();
+      return request(`/users/${userId}/orders`);
     }
     case "START_ORDER_LEARNING": {
       await signedInUserId();

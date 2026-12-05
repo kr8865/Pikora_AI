@@ -34,15 +34,34 @@ test("a perfect product scores 100", () => {
   assert.equal(computeScore(p, prefs).score, 100);
 });
 
-test("over budget loses the 30 budget points and says by how much", () => {
+test("over budget receives gradual proportional credit", () => {
   const r = computeScore({ ...redmi, price: 30000 }, prefs);
-  assert.equal(r.breakdown.find((b) => b.check === "budget").points, 0);
-  assert.ok(r.drawbacks.includes("₹5,000 over your ₹25,000 budget"));
+  assert.equal(r.breakdown.find((b) => b.check === "budget").points, 25);
+});
+
+test("a small absolute overspend on a small budget does not collapse the budget score", () => {
+  const result = computeScore({ ...redmi, price: 291 }, { ...prefs, budgetMax: 200 });
+  assert.equal(result.breakdown.find((b) => b.check === "budget").points, 20.6);
+  assert.ok(result.drawbacks.includes("₹91 over your ₹200 budget"));
+});
+
+test("specifications receive partial credit using their ratio to the category rule", () => {
+  const r = computeScore({ ...redmi, specs: { battery_mah: 2500, camera_mp: 50, display_type: "LCD" } }, {
+    ...prefs,
+    priorities: { battery: 1 },
+  });
+  assert.equal(r.breakdown.find((b) => b.check === "battery").points, 20);
 });
 
 test("brand match ignores case and spaces", () => {
   const r = computeScore({ ...redmi, brand: "  samsung " }, prefs);
   assert.equal(r.breakdown.find((b) => b.check === "brand").points, 15);
+});
+
+test("brand match gives partial credit for a close brand name", () => {
+  const r = computeScore({ ...redmi, brand: "Samsung India" }, prefs);
+  assert.equal(r.breakdown.find((b) => b.check === "brand").points, 7.5);
+  assert.ok(r.matched.includes("Samsung India is similar to a preferred brand"));
 });
 
 test("rating scales between 3★ (0 points) and 4.5★ (15 points)", () => {

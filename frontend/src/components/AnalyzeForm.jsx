@@ -62,9 +62,12 @@ export default function AnalyzeForm({ userId, rules, onNeedPrefs }) {
           <label>Brand<input required value={product.brand} onChange={(e) => set("brand", e.target.value)} /></label>
           <label>
             Category
-            <select value={product.category} onChange={(e) => set("category", e.target.value)}>
-              {rules.categories.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            <input
+              required
+              placeholder="phone, laptop, fashion..."
+              value={product.category}
+              onChange={(e) => set("category", e.target.value)}
+            />
           </label>
         </div>
         <div className="two">

@@ -6,7 +6,7 @@ const orderSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     title: { type: String, required: true, trim: true },
     brand: { type: String, trim: true, default: "" },
-    category: { type: String, enum: ["phone", "laptop", "other"], required: true },
+    category: { type: String, required: true, trim: true, maxlength: 50 },
     price: { type: Number, min: 0, required: true },
     date: { type: Date, required: true },
     url: { type: String, required: true },

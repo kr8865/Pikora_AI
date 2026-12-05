@@ -12,6 +12,7 @@ const preferenceSchema = new mongoose.Schema(
     // Category-specific values take precedence; the original fields remain fallbacks.
     budgets: { type: Map, of: { type: Number, min: 0 }, default: {} },
     brandsByCategory: { type: Map, of: [String], default: {} },
+    orderInsightsByCategory: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
     // How much each feature matters, 0 (ignore) to 3 (matters most), e.g. { battery: 3, camera: 2 }.
     priorities: {
       type: Map,
@@ -28,9 +29,10 @@ const preferenceSchema = new mongoose.Schema(
       default: {},
       validate: {
         validator: (categories) => [...categories].every(([category, values]) =>
-          CATEGORY_RULES[category] && [...values.keys()].every((key) => CATEGORY_RULES[category][key])
+          typeof category === "string" &&
+          (!CATEGORY_RULES[category] || [...values.keys()].every((key) => CATEGORY_RULES[category][key]))
         ),
-        message: "prioritiesByCategory must use known category feature names",
+        message: "prioritiesByCategory can only use feature names known for that category",
       },
     },
   },

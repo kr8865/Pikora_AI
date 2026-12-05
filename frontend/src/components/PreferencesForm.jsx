@@ -19,8 +19,16 @@ export default function PreferencesForm({
   const [budgets, setBudgets] = useState({});
   const [brandsByCategory, setBrandsByCategory] = useState({});
   const [prioritiesByCategory, setPrioritiesByCategory] = useState({});
+  const [orderInsightsByCategory, setOrderInsightsByCategory] = useState({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const categoryNames = [...new Set([
+    ...(rules.categories || []),
+    ...Object.keys(budgets || {}),
+    ...Object.keys(brandsByCategory || {}),
+    ...Object.keys(prioritiesByCategory || {}),
+    ...Object.keys(orderInsightsByCategory || {}),
+  ])];
 
   // Load saved preferences, if any.
   useEffect(() => {
@@ -32,6 +40,7 @@ export default function PreferencesForm({
         setBudgets(p.budgets || {});
         setBrandsByCategory(p.brandsByCategory || {});
         setPrioritiesByCategory(p.prioritiesByCategory || {});
+        setOrderInsightsByCategory(p.orderInsightsByCategory || {});
       })
       .catch((err) => { if (err.status !== 404) setError(err.message); });
   }, [userId, apiClient, initialPreferences]);
@@ -52,6 +61,7 @@ export default function PreferencesForm({
           .map(([category, amount]) => [category, Number(amount)])),
         brandsByCategory,
         prioritiesByCategory,
+        orderInsightsByCategory,
       });
       const saved = await apiClient.savePreferences(userId, payload);
       setStatus("Saved");
@@ -72,7 +82,7 @@ export default function PreferencesForm({
       {categoryAware && (
         <fieldset>
           <legend>Category-specific preferences</legend>
-          {rules.categories.map((category) => (
+          {categoryNames.map((category) => (
             <section className="category-preferences" key={category}>
               <h3>{category[0].toUpperCase() + category.slice(1)}</h3>
               <label>

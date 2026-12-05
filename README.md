@@ -2,7 +2,7 @@
 
 This repository contains the first two features of **Pickora AI – A Shopping Recommendation Extension**, built on the MERN stack (MongoDB, Express, React, Node.js):
 
-1. **Saved preferences and history.** A user saves their budget, preferred brands and how much each feature matters. Every product they check is saved to their history.
+1. **Saved preferences and history.** The extension learns category budgets, frequently purchased brands and observed specifications from orders the user chooses to import. Users can review imported orders separately from product score history.
 2. **Compatibility score ("Should I Buy This?").** A product is scored from 0 to 100 against the user's preferences, with a plain-language list of what matches (✓) and the drawbacks (✗).
 
 The score is fully rule-based and explainable: every point comes from a rule you can read in one file. No AI or outside service is needed for these two features.
@@ -30,7 +30,7 @@ The score is fully rule-based and explainable: every point comes from a rule you
 ## 1. How it works
 
 ```
- React app (Vite, port 5173)                    Express API (port 5000)                 MongoDB
+ React app (Vite, port 5173)                    Express API (port 5001)                 MongoDB
  ┌───────────────────────────┐   fetch JSON   ┌──────────────────────────────┐        ┌──────────────┐
  │ Login                     │ ─────────────► │ POST /api/users              │ ─────► │ users        │
  │ My preferences            │ ◄───────────── │ GET/PUT .../preferences      │ ─────► │ preferences  │
@@ -41,7 +41,7 @@ The score is fully rule-based and explainable: every point comes from a rule you
 
 1. The user signs in with an email. There are no passwords in this version; the email only tells users apart.
 2. On **My preferences** they set a budget, preferred brands, and a level (Ignore / A little / A lot / Most = 0 / 1 / 2 / 3) for each feature, such as battery or camera.
-3. On **Should I buy this?** they enter a product. Two examples, a phone and a laptop, fill the form in one click. In the final project, the Chrome extension will read these details from the shopping page instead.
+3. The Chrome extension reads relevant product details from a Flipkart product page and scores it against the saved preferences.
 4. The API loads the saved preferences, runs `computeScore()` and returns the score, the ✓ and ✗ lists, and the points per check. It also saves the result to the user's history.
 5. **History** lists past checks, newest first.
 
@@ -53,10 +53,10 @@ The score adds up points from four checks. The maximum is 100.
 
 | Check | Max points | Rule |
 |---|---|---|
-| Budget | 30 | Price at or under the budget earns all 30. Over budget earns 0, and the drawback says by how much. |
-| Brand | 15 | A preferred brand earns 15 (case and spaces ignored). Any other brand earns 0. |
+| Budget | 30 | Price at or under the budget earns all 30. Above-budget products earn `30 × budget ÷ price`; for example, ₹291 against ₹200 earns 20.6/30. |
+| Brand | 15 | Exact preferred brands earn 15. Close normalized names earn 7.5; unrelated brands earn 0. |
 | Rating | 15 | 3.0★ or lower earns 0, and 4.5★ or higher earns 15. In between, points scale in a straight line. |
-| Priorities | 40 | Shared between the features the user cares about, in proportion to the level they chose. |
+| Priorities | 40 | Shared between the features the user cares about, in proportion to the level chosen. Phone/laptop specifications receive proportional quality scores instead of binary pass/fail. |
 
 The rules for each feature, per category, live in `backend/src/scoring/rules.js`:
 
@@ -181,7 +181,7 @@ Edit `backend/.env`:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/pickora      # or your Atlas string
-PORT=5000
+PORT=5001
 CLIENT_ORIGIN=http://localhost:5173
 ```
 
@@ -193,14 +193,14 @@ npm run dev       # restarts on file changes
 npm start
 ```
 
-You should see `MongoDB connected` and `Pickora API on http://localhost:5000`. Check http://localhost:5000/api/health, which should show `{"ok":true}`.
+You should see `MongoDB connected` and `Pickora API on http://localhost:5001`. Check http://localhost:5001/api/health, which should show `{"ok":true}`.
 
 ### Frontend
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env        # VITE_API_URL=http://localhost:5000/api
+cp .env.example .env        # VITE_API_URL=http://localhost:5001/api
 npm run dev
 ```
 
@@ -212,7 +212,7 @@ Open http://localhost:5173.
 
 1. **Sign in:** enter any email. The same email always signs in to the same user.
 2. **My preferences:** set a budget (for example 25000), brands (`OnePlus, Samsung`), and a level for each feature. Click **Save preferences**.
-3. **Should I buy this?:** click the **phone** example (Redmi Note 13 Pro) and then **Check compatibility**. With the preferences from the worked example, you get **75 / 100**. Change the price to 30000 and check again: the budget points go and a "₹5,000 over your ₹25,000 budget" drawback appears.
+3. **Product:** open a Flipkart product page to see its score. A price of ₹30,000 against a ₹25,000 budget earns 25/30 budget points and shows a "₹5,000 over your ₹25,000 budget" drawback.
 4. Open **Points per check** under the score to see exactly where each point came from.
 5. **History:** every check is listed with its score and date. **Clear history** deletes them.
 
@@ -220,7 +220,7 @@ Open http://localhost:5173.
 
 ## 7. API reference
 
-Base URL: `http://localhost:5000/api`. All bodies are JSON. Errors return `{ "error": "message" }` with status 400, 404 or 500.
+Base URL: `http://localhost:5001/api`. All bodies are JSON. Errors return `{ "error": "message" }` with status 400, 404 or 500.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
@@ -234,26 +234,27 @@ Base URL: `http://localhost:5000/api`. All bodies are JSON. Errors return `{ "er
 | DELETE | `/users/:userId/history` | | `{ deleted: n }` |
 | POST | `/users/:userId/orders/import` | `{ orders: [...] }` | `{ imported, suggestion }` |
 | GET | `/users/:userId/orders/suggestion` | | recomputed suggestion from stored orders |
+| GET | `/users/:userId/orders` | | imported product details, newest purchase first |
 | DELETE | `/users/:userId/orders` | | `{ deleted: n }` |
 
 ### Example requests (Postman or curl)
 
 **Create a user**
 ```bash
-curl -X POST http://localhost:5000/api/users -H "Content-Type: application/json" \
+curl -X POST http://localhost:5001/api/users -H "Content-Type: application/json" \
   -d '{"email":"kratika@example.com","name":"Kratika"}'
 ```
 Copy the `_id` from the reply and use it as `USER_ID` below.
 
 **Save preferences**
 ```bash
-curl -X PUT http://localhost:5000/api/users/USER_ID/preferences -H "Content-Type: application/json" \
+curl -X PUT http://localhost:5001/api/users/USER_ID/preferences -H "Content-Type: application/json" \
   -d '{"budgetMax":25000,"preferredBrands":["OnePlus","Samsung"],"priorities":{"battery":3,"camera":2,"display":1}}'
 ```
 
 **Score a product**
 ```bash
-curl -X POST http://localhost:5000/api/users/USER_ID/analyze -H "Content-Type: application/json" \
+curl -X POST http://localhost:5001/api/users/USER_ID/analyze -H "Content-Type: application/json" \
   -d '{"product":{"title":"Redmi Note 13 Pro","brand":"Redmi","category":"phone","price":23999,"rating":4.2,
        "specs":{"battery_mah":5100,"camera_mp":200,"display_type":"LCD"}}}'
 ```
@@ -315,6 +316,7 @@ MongoDB collections, defined with Mongoose:
 | `brandsByCategory` | Map of [String] | category-specific brand preferences; falls back to `preferredBrands` |
 | `priorities` | Map of Number (0–3) | keys must be known feature names, otherwise a 400 error |
 | `prioritiesByCategory` | Map of feature maps | learned category priorities; falls back to `priorities` |
+| `orderInsightsByCategory` | Map | derived per-category order summary: spending averages/ranges, brand counts, specification distributions and feature evidence |
 
 **interactions** (history)
 | Field | Type | Notes |
@@ -342,7 +344,7 @@ This runs the 10 original score tests, category-scoring tests and order-suggesti
 
 - the worked example scores exactly 75, with the points per check;
 - a perfect product scores 100;
-- over budget loses the budget points and says by how much;
+- over budget receives gradual proportional credit and says by how much;
 - brand matching ignores case and spaces;
 - rating scales from 3★ (0 points) to 4.5★ (15 points);
 - missing price, rating or specs never crash and show as drawbacks;
@@ -419,7 +421,7 @@ Flipkart orders page ── orders.js (after explicit consent) ─────�
 
 ### Install and run
 
-1. Start MongoDB and the backend using [section 5](#5-setup-and-running). The extension calls `http://localhost:5000/api`.
+1. Start MongoDB and the backend using [section 5](#5-setup-and-running). The extension calls `http://localhost:5001/api`.
 2. Build the extension:
    ```bash
    cd extension
@@ -462,9 +464,9 @@ Preferences → Learn from my Flipkart orders
 └──────────────────────────────┘
 ```
 
-The extension reads product data only on Flipkart product URLs. It displays a dismissible score badge on the page and the full ✓/✗ explanation in **This product**. If there are no saved preferences, the popup offers starter preferences or order learning instead of scoring with missing values.
+The extension reads product data only on Flipkart product URLs. It displays a dismissible score badge on the page and the full ✓/✗ explanation in **Product**. **Orders** lists imported purchase details separately from score history. If there are no saved preferences, the popup offers starter preferences or order learning instead of scoring with missing values.
 
-For order learning, **Allow and open orders** is the explicit consent action. It opens `/account/orders` in a tab in the user's own browser profile. The content script scrolls and may click visible “Load more” controls. It stops at 40 orders, 15 product-page fetches or 3 minutes, whichever comes first. Progress appears on the page and in the popup. Suggestions require **Looks right, save** or an explicit save after editing; merely reading or suggesting never updates preferences.
+For order learning, **Allow and open orders** is the explicit consent action. It opens `/account/orders` in a tab in the user's own browser profile. The content script scrolls and may click visible “Load more” controls. It stops at 40 orders, 15 product-page fetches or 3 minutes, whichever comes first. Progress appears on the page and in the popup. Suggestions use the average order price rounded to practical increments, known brands from product data or recognizable title prefixes, and observed phone/laptop specifications. Suggestions use all stored orders and require **Looks right, save** or an explicit save after editing; merely reading or suggesting never updates preferences.
 
 ### Consent, data and deletion
 
@@ -477,7 +479,7 @@ For order learning, **Allow and open orders** is the explicit consent action. It
 
 ### Updating Flipkart readers
 
-All product JSON-LD parsing and order link/text patterns are in `extension/public/readers/flipkart.js`. Product parsing prefers `application/ld+json` Product data and falls back to the page's `h1` title. It currently recognizes mobile/phone, laptop/notebook and computers categories; laptop description parsing covers RAM, SSD, weight, battery hours and display, while phone parsing covers RAM, ROM, mAh battery, camera MP and display.
+Product JSON-LD parsing, rendered specification extraction and order link/text patterns are in `extension/public/readers/flipkart.js`. Product parsing prefers `application/ld+json` Product data, reads rendered table, definition-list and label/value specifications, and can fall back to page fields when Product JSON-LD is absent. It dynamically categorizes orders and products, including televisions, appliances, fashion, footwear, books, toys, furniture, sports, beauty, accessories and other items. Phone parsing covers RAM, ROM, mAh battery, camera MP and display; laptop parsing covers RAM, SSD, weight, battery hours and display. Dynamic categories use budget and brand preferences, with phone/laptop-specific feature priorities when available.
 
 The order reader uses product links (`a[href*="/p/"]`), nearby rupee amounts, and “Delivered on …” / “Ordered on …” dates rather than Flipkart CSS class names. It logs the count and parsed purchase summaries in the page console to help diagnose layout changes. The fake HTML input is `extension/test/fixtures/orders-sample.html`; it exercises the same DOM parser as the live page. Product reader fixtures and tests are alongside it. Do not put real account data in fixtures.
 
@@ -485,11 +487,11 @@ The order reader uses product links (`a[href*="/p/"]`), nearby rupee amounts, an
 
 | Problem | Check |
 |---|---|
-| Extension says it cannot reach the API | Start the backend and MongoDB; verify `http://localhost:5000/api/health`. |
+| Extension says it cannot reach the API | Start the backend and MongoDB; verify `http://localhost:5001/api/health`. |
 | `chrome://extensions` reports a manifest/resource error | Build again and load the `extension/dist/` folder, not the source folder. |
-| No product badge or missing specifications | Confirm it is a supported Flipkart `/p/` phone/laptop page; inspect its Product JSON-LD and update the regexes in `extension/public/readers/flipkart.js`. Missing display/spec data is intentionally left blank. |
+| No product badge or missing specifications | Confirm it is a Flipkart `/p/` product page; inspect its Product JSON-LD and rendered specification labels in `extension/public/readers/flipkart.js`. Missing display/spec data is intentionally left blank. |
 | No orders found | Sign in to Flipkart in this Chrome profile, choose **Allow and open orders**, then inspect the page console for the parser's summary. Flipkart's logged-in orders layout still needs a real-account test; text/date patterns may need adjustment. |
-| Order data is not suggested | Only phone/laptop orders are used; confirm order cards include a product link, ₹ amount and a parseable order/delivery date. |
+| Order data is not suggested | Confirm order cards include a product link, ₹ amount and a parseable order/delivery date. Suggestions are based on all categories and all imported orders. |
 | Popup shows stale results after editing source | Rebuild with `npm run build`, then reload the extension in `chrome://extensions` and refresh the Flipkart page. |
 
 The unit tests use fake fixtures and do not access a Flipkart account or make live network requests. Validate the current signed-in orders page and real phone/laptop product pages manually before a project demonstration.

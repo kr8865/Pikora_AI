@@ -11,7 +11,8 @@ const ALLOWED_SPECS = new Set([
 ]);
 
 function cleanOrder(order) {
-  if (!order || !["phone", "laptop", "other"].includes(order.category)) return null;
+  if (!order || typeof order.category !== "string" || !order.category.trim()) return null;
+  const category = order.category.toLowerCase().trim().replace(/\s+/g, "-").slice(0, 50);
   const price = Number(order.price);
   const date = new Date(order.date);
   if (typeof order.title !== "string" || !order.title.trim() || order.date === undefined || order.date === null ||
@@ -24,7 +25,7 @@ function cleanOrder(order) {
   return {
     title: String(order.title).slice(0, 500),
     brand: String(order.brand || "").slice(0, 100),
-    category: order.category,
+    category,
     price,
     date,
     url: String(order.url).slice(0, 2000),
@@ -63,6 +64,26 @@ router.get("/suggestion", async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: "Invalid user id" });
     const orders = await Order.find({ user: req.params.userId }).lean();
     res.json({ suggestion: suggestPreferences(orders) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/", async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: "Invalid user id" });
+    const records = await Order.find({ user: req.params.userId }).sort({ date: -1 }).lean();
+    const orders = records.map((order) => ({
+      _id: order._id,
+      title: order.title,
+      brand: order.brand,
+      category: order.category,
+      price: order.price,
+      date: order.date,
+      url: order.url,
+      specs: order.specs instanceof Map ? Object.fromEntries(order.specs) : order.specs || {},
+    }));
+    res.json({ orders });
   } catch (err) {
     next(err);
   }

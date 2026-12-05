@@ -11,9 +11,10 @@ router.post("/", async (req, res, next) => {
   try {
     const { product } = req.body;
     if (!product || typeof product !== "object") return res.status(400).json({ error: "product is required" });
-    if (!CATEGORY_RULES[product.category]) {
-      return res.status(400).json({ error: `category must be one of: ${Object.keys(CATEGORY_RULES).join(", ")}` });
+    if (typeof product.category !== "string" || !product.category.trim()) {
+      return res.status(400).json({ error: "product category is required" });
     }
+    product.category = product.category.toLowerCase().trim().replace(/\s+/g, "-").slice(0, 50);
     const pref = await Preference.findOne({ user: req.params.userId });
     if (!pref) return res.status(404).json({ error: "Save your preferences first" });
 

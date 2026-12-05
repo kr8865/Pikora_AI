@@ -31,11 +31,11 @@
     }
 
     const orders = [...byKey.values()].slice(0, maxOrders);
-    overlay.update(`Reading product details… ${orders.length} orders`, "Only phone and laptop specifications are checked.");
+    overlay.update(`Reading product details… ${orders.length} orders`, "Reading available product details across all categories.");
     let fetched = 0;
     for (const order of orders) {
       if (Date.now() - started >= maxDuration) break;
-      if (order.category !== "phone" && order.category !== "laptop") continue;
+      if (!new URL(order.url).pathname.includes("/p/")) continue;
       if (fetched >= maxSpecFetches) break;
       fetched += 1;
       const controller = new AbortController();
@@ -65,7 +65,7 @@
         report("error", orders.length, response?.error || "Import failed");
         return;
       }
-      overlay.update("Order learning complete", `${response.imported} new orders imported. Review your suggestions in Pickora.`);
+      overlay.update("Order learning complete", `${orders.length} orders read; ${response.imported} new orders imported. Review your suggestions in Pickora.`);
       report("complete", orders.length, "", response.suggestion);
     });
   } catch (error) {

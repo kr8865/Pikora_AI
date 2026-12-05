@@ -102,6 +102,48 @@ nav button.active {
   font-size: 13px;
 }
 
+.order-list {
+  display: grid;
+  gap: 8px;
+  max-height: 440px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.order-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid #edf1ed;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.order-meta,
+.order-specs {
+  color: #6c7d73;
+  font-size: 11px;
+}
+
+.order-item a {
+  color: #16834f;
+  font-size: 11px;
+}
+
+.order-evidence {
+  margin-top: 8px;
+  color: #53645a;
+  font-size: 11px;
+}
+
+.evidence-category {
+  display: grid;
+  gap: 3px;
+  margin-top: 7px;
+}
+
 button,
 .primary {
   padding: 8px 11px;

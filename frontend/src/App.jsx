@@ -22,7 +22,7 @@ export default function App() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.rules().then(setRules).catch(() => setError("Cannot reach the API. Is the backend running on port 5000?"));
+    api.rules().then(setRules).catch(() => setError("Cannot reach the API. Is the backend running on port 5001?"));
   }, []);
 
   function signIn(u) {
